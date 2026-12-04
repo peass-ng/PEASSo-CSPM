@@ -23,8 +23,9 @@ def test_presence_does_not_masquerade_as_active_status_or_region_empty():
     index = scope_fixture("access_analyzer", [{"arn": "arn:aws:access-analyzer:us-east-1:123456789012:analyzer/inert", "status": "DISABLED"}])
     assert REGISTRY["aws.a.accessanalyzer.region_present"].evaluate(rules.SUBJECT, index)[0] == "PASS"
     assert REGISTRY["aws.a.accessanalyzer.region_active"].evaluate(rules.SUBJECT, index)[0] == "FAIL"
-    for kind in REGISTRY:
-        assert REGISTRY[kind].evaluate(rules.SUBJECT, scope_fixture("access_analyzer", []))[0] == "FAIL"
+    empty = scope_fixture("access_analyzer", [])
+    assert REGISTRY["aws.a.accessanalyzer.region_present"].evaluate(rules.SUBJECT, empty)[0] == "FAIL"
+    assert REGISTRY["aws.a.accessanalyzer.region_active"].evaluate(rules.SUBJECT, empty)[0] == "NOT_APPLICABLE"
 
 
 def test_mixed_active_and_failed_analyzer_preserves_any_alarm_row():

@@ -10,10 +10,12 @@ from copy import deepcopy
 VERSION = "aws-finding-clarity-711-20261019-v1"
 ROWS = {'aws.a.accessanalyzer.region_active': {'description_fields': {'description': 'Checks all collected regional '
                                                                               'analyzer statuses are ACTIVE and '
-                                                                              'fails an empty inventory; '
+                                                                              'has no active-state subject when the inventory is empty; '
                                                                               'effective organization-wide '
                                                                               'analysis coverage and findings are '
-                                                                              'not evaluated.'},
+                                                                              'not evaluated.',
+                                                         'fail_when': 'FAIL when at least one declared customer analyzer is CREATING, DISABLED or FAILED.',
+                                                         'not_applicable_when': 'No customer analyzer is declared in a complete regional inventory; the separate presence check reports this absence.'},
                                         'remediation_fields': {'steps': ['Create or repair the intended analyzer '
                                                                          'if this Region needs it, checking '
                                                                          'existing organization-wide coverage '
@@ -7464,10 +7466,13 @@ ROWS = {'aws.a.accessanalyzer.region_active': {'description_fields': {'descripti
                                                                                   'account recovery options.'}},
  'aws.claude_a.iam.prowler_user_hardware_mfa': {'description_fields': {'description': 'Classifies recorded MFA '
                                                                                       'serials as virtual, SMS or '
-                                                                                      'hardware; missing devices '
+                                                                                      'hardware for IAM users with a console login profile; missing devices '
                                                                                       'or any virtual/SMS device '
                                                                                       'fails this device-type '
-                                                                                      'criterion.'},
+                                                                                      'criterion. A confirmed absent login profile is not applicable.',
+                                                                     'evaluated': ['iam_user.LoginProfile.collection_status/absent', 'iam_user.MFADevices.items[].SerialNumber'],
+                                                                     'fail_when': 'An IAM user with console access has no MFA device, or has a virtual or SMS device.',
+                                                                     'not_applicable_when': 'The IAM user login profile is confirmed absent.'},
                                                 'remediation_fields': {'steps': ['Enroll MFA if absent; require '
                                                                                  'hardware MFA only where the '
                                                                                  'stronger device-assurance '

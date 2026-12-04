@@ -1093,6 +1093,9 @@ def admin_group_mfa(item, index):
     docs=[IAM_API + "API_MFADevice.html"], extra={"fail_none": w(USER, MFADevices={"collection_status": "collected", "items": []})},
     note="Device type = SerialNumber.split(':')[5].split('/')[0], hardware when that index does not exist; 'mfa'/'sms-mfa' fail.")
 def prowler_user_hw(item, index):
+    login = item.get("LoginProfile")
+    if isinstance(login, dict) and login.get("collection_status") == "empty" and login.get("absent") is True:
+        return "NOT_APPLICABLE", {"reason": "IAM user has no console login profile; hardware MFA for interactive sign-in does not apply."}
     devices = list_of_objects(get(get(item, "MFADevices", dict), "items", list))
     if not devices:
         return result(True, devices=0)
