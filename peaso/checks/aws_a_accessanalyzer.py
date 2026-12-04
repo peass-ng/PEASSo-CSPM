@@ -1,8 +1,8 @@
 """Separate analyzer inventory presence and active-state regional predicates.
 
 Only customer analyzers count. A temporary ``peaso-scan-*`` analyzer that the
-scan created (because none existed) never satisfies either predicate; its
-presence proves the Region had no usable analyzer, so the Region fails.
+scan created (because none existed) never satisfies either predicate. The
+presence check reports that absence; active state has no subject to assess.
 """
 from . import register, result, unknown
 from .facts import Unavailable, get
@@ -41,10 +41,13 @@ NATIVE_IDS.append("aws.a.accessanalyzer.region_present")
 def active(item, index):
     rows, _ = customer_analyzers(item, index)
     statuses = [get(row, "status", str) for row in rows]
+    if not statuses:
+        return "NOT_APPLICABLE", {"analyzer_statuses": [],
+            "reason": "No customer Access Analyzer is declared in the complete regional inventory; the separate presence check reports its absence."}
     if any(state not in {"ACTIVE", "CREATING", "DISABLED", "FAILED"} for state in statuses):
         return unknown("unrecognized Access Analyzer native status")
-    return result(not statuses or any(state != "ACTIVE" for state in statuses), analyzer_statuses=statuses,
-        semantics="Aggregate of source per-analyzer outcomes; complete empty region is source synthetic absence FAIL")
+    return result(any(state != "ACTIVE" for state in statuses), analyzer_statuses=statuses,
+        semantics="Aggregate of declared customer analyzer active states")
 CASES["aws.a.accessanalyzer.region_active"] = {"pass": SUBJECT, "fail": SUBJECT, "missing": {}, "malformed": None,
-    "index": scope_fixture("access_analyzer", [{"status": "ACTIVE"}]), "fail_index": scope_fixture("access_analyzer", [])}
+    "index": scope_fixture("access_analyzer", [{"status": "ACTIVE"}]), "fail_index": scope_fixture("access_analyzer", [{"status": "DISABLED"}])}
 NATIVE_IDS.append("aws.a.accessanalyzer.region_active")

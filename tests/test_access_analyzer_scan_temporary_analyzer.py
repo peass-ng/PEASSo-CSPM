@@ -2,7 +2,7 @@
 
 When a Region has no analyzer, collection creates ``peaso-scan-*-external``,
 reads its findings and deletes it. Findings must point at the externally
-accessible resources, and "analyzer exists/active" controls must still fail.
+accessible resources. The presence control fails; active state is not applicable.
 """
 from peaso.engine import evaluate_snapshot
 from peaso.snapshot import make_snapshot
@@ -68,7 +68,7 @@ def test_temporary_analyzer_never_satisfies_analyzer_presence_controls():
     for analyzer_findings in ([], [external(BUCKET, 'AWS::S3::Bucket', {'AWS': '*'})]):
         findings = run([temporary(analyzer_findings)])
         assert findings[PRESENT]['status'] == 'FAIL'
-        assert findings[ACTIVE]['status'] == 'FAIL'
+        assert findings[ACTIVE]['status'] == 'UNKNOWN'  # Temporary analyzer analysis is incomplete.
         assert findings[HACKTRICKS]['status'] == 'FAIL'
         assert 'peaso-scan-' not in repr(findings[HACKTRICKS]['evidence'])
 
@@ -84,7 +84,7 @@ def test_leftover_scan_analyzer_in_complete_inventory_is_not_a_customer_analyzer
     leftover.pop('_coverage')
     findings = run([leftover], status='collected')
     assert findings[PRESENT]['status'] == 'FAIL'
-    assert findings[ACTIVE]['status'] == 'FAIL'
+    assert findings[ACTIVE]['status'] == 'NOT_APPLICABLE'
     assert findings[HACKTRICKS]['status'] == 'FAIL'
 
 
