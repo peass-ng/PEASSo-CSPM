@@ -92,6 +92,8 @@ test("who can reach admin lists principals and highlights a selected path", asyn
   await expect(page.locator(".pe-chip.hl")).toContainText("reach admin");
   await results.getByRole("button", { name: /^alice/ }).click();
   await expect(page.locator(".pe-chip.hl")).toContainText("Path alice");
+  // Expansion relayout can move path edges outside the initial admin-focused viewport.
+  await fitAll(page);
   // alice -> EC2 roles aggregate -> ec2-app-role (member) -> OrganizationAdmin -> account admin
   await expect(node(page, "arn:aws:iam::111111111111:role/ec2-app-role")).toBeVisible();
   await expect(node(page, "aws_account_admin:111111111111")).toBeVisible();
