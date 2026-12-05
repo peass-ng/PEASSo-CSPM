@@ -156,6 +156,7 @@ models:
   qwen3-8-27b: [none, low, medium, xhigh]
   qwen3-8-max-0902: [minimal, low, medium, high, xhigh]
   qwen3-8-max-prime: [minimal, low, medium, high, xhigh]
+  qwen4-35b-a3b: [none, low, high, xhigh]
   qwen4-max: [none, low, high, xhigh]
   seed-2-0-lite: [none, minimal, low, medium, high]
   seed-2-0-mini: [none, minimal, low, medium, high]
@@ -165,3 +166,4 @@ models:
   step-3-7-flash: [low, medium, high]
   step-5: [low, medium, high, xhigh, max]
   ternary-bonsai-2-27b: [none, medium, xhigh]
+  tinsel-alpha: [max]
