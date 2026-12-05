@@ -1,5 +1,5 @@
 Upstream chack-agent declares the MIT license in pyproject.toml and installed
-package metadata at commit 165613f4b0cea4930ccdc81e927c4620cf01cce3. That tree
+package metadata at commit aeb843c0b26b6b959df1d85c3de167937f3299e0. That tree
 contains no standalone LICENSE file or copied copyright notice. Copyright
 remains with the original authors; no new copyright holder/year is asserted.
 
