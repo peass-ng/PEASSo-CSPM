@@ -532,12 +532,13 @@ def test_platform_agents_follow_alias_model_and_effort_changes(monkeypatch, stag
     from peaso.ai._vendor.chack import model_aliases as lightweight
     from peaso.ai.prompting import agent_config_path
     payload = {'model_aliases': {'OPENAI_CHEAP_BUT_QUALITY': model},
+               'backend_aliases': {},
                'thinking_efforts': {'OPENAI_CHEAP_BUT_QUALITY': effort}}
     for resolver in (native, lightweight):
         monkeypatch.setattr(resolver, '_load_remote_aliases', lambda: payload)
         for field in ('_REMOTE_MODEL_CACHE', '_REMOTE_BACKEND_CACHE', '_REMOTE_EFFORT_CACHE'):
             monkeypatch.setattr(resolver, field, None)
-        monkeypatch.setattr(resolver, '_REMOTE_CACHE_LOADED_AT', 0.0)
+        monkeypatch.setattr(resolver, '_REMOTE_CACHE_REFRESH_AT', 0.0)
     access = providers.model_access('fixture-token')
     assert access.public() == {'provider': 'codex', 'model': model, 'thinking': effort}
     config = load_config(str(agent_config_path(stage)))

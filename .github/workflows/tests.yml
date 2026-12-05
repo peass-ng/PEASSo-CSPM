@@ -80,6 +80,10 @@ jobs:
           'pytest==9.0.2' 'pypdf==7.1.1' 'pytest-xdist==3.8.0' 'pyflakes==3.4.0' 'setuptools==84.0.0' 'wheel==0.48.0' 'mangum==0.22.0'
       - name: Install the pinned AI runtime dependencies
         run: python -m pip install --constraint infra/aws/sdk-constraints.txt '.[ai,secrets]'
+      - name: Refresh chack-agent from master
+        # pip may keep the same-version copy from the restored environment despite
+        # resolving master again; install its latest bytes explicitly before tests.
+        run: python -m pip install --force-reinstall --no-deps 'chack-agent @ git+https://github.com/carlospolop/chack-agent.git@master'
       - name: Install the shipped offline secret detector
         run: |
           set -euo pipefail
