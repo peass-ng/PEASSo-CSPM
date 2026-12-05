@@ -193,7 +193,7 @@ if not _REMOTE_URL:
 _REMOTE_MODEL_CACHE: Optional[Dict[str, str]] = None
 _REMOTE_BACKEND_CACHE: Optional[Dict[str, str]] = None
 _REMOTE_EFFORT_CACHE: Optional[Dict[str, str]] = None
-_REMOTE_CACHE_LOADED_AT: float = 0.0
+_REMOTE_CACHE_REFRESH_AT: float = 0.0
 _GENERIC_MODEL_ALIASES = frozenset({"BEST_QUALITY", "CHEAP_BUT_QUALITY", "BEST_CHEAPEST"})
 
 
@@ -238,19 +238,18 @@ def _load_remote_aliases() -> Optional[dict[str, Dict[str, str]]]:
 
 
 def _refresh_remote_alias_caches() -> None:
-    global _REMOTE_MODEL_CACHE, _REMOTE_BACKEND_CACHE, _REMOTE_EFFORT_CACHE, _REMOTE_CACHE_LOADED_AT
-    if not _REMOTE_URL:
+    global _REMOTE_MODEL_CACHE, _REMOTE_BACKEND_CACHE, _REMOTE_EFFORT_CACHE, _REMOTE_CACHE_REFRESH_AT
+    if not _REMOTE_URL or time.monotonic() < _REMOTE_CACHE_REFRESH_AT:
         return
-    now = time.time()
-    if _REMOTE_MODEL_CACHE is None or (now - _REMOTE_CACHE_LOADED_AT) > _REMOTE_CACHE_SECONDS:
-        remote = _load_remote_aliases()
-        if remote:
-            _REMOTE_MODEL_CACHE = remote.get("model_aliases") or None
-            _REMOTE_BACKEND_CACHE = remote.get("backend_aliases") or None
-            _REMOTE_EFFORT_CACHE = remote.get("thinking_efforts") or None
-            _REMOTE_CACHE_LOADED_AT = now
-        else:
-            _REMOTE_CACHE_LOADED_AT = now
+    remote = _load_remote_aliases()
+    if remote is None:
+        # Keep cached aliases (or local defaults) during a short outage.
+        _REMOTE_CACHE_REFRESH_AT = time.monotonic() + min(_REMOTE_CACHE_SECONDS, 5)
+        return
+    _REMOTE_MODEL_CACHE = remote["model_aliases"]
+    _REMOTE_BACKEND_CACHE = remote["backend_aliases"]
+    _REMOTE_EFFORT_CACHE = remote["thinking_efforts"]
+    _REMOTE_CACHE_REFRESH_AT = time.monotonic() + _REMOTE_CACHE_SECONDS
 
 
 def _get_model_aliases() -> Dict[str, str]:
@@ -355,10 +354,6 @@ def _log_model_resolution(*, requested_name: str, provider: str = "", key_type: 
         source,
         resolved_name,
     )
-
-
-def _has_value(value: Any) -> bool:
-    return bool(str(value or "").strip())
 
 
 def _select_api_key_type(
