@@ -4,8 +4,8 @@ from collections import Counter
 from peaso.collectors import azure
 from peaso.snapshot import validate
 
-SUB = '0ce70b1c-9153-425d-8629-f576930f4377'
-TENANT = 'fdd066e1-ee37-49bc-b08f-d0e152119b04'
+SUB = '00112233-4455-6677-8899-aabbccddeeff'
+TENANT = '11111111-2222-4333-8444-555555555555'
 PROJECTIONS = {'apim_api_evidence', 'apim_diagnostic_evidence',
                'azure_unused_arm_role_evidence', 'entra_user',
                'sql_database_inventory', 'sql_tde_inventory'}

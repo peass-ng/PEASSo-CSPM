@@ -232,3 +232,12 @@ def test_ineligible_global_flag_does_not_cover_legacy_global_iam_types():
         if envelope['type'] == 'config_recorder':
             envelope['items'][0]['recordingGroup']['includeGlobalResourceTypes'] = envelope['scope'].endswith('/ap-south-2')
     assert verdict(A, identity, discovery, regional)[0] == 'FAIL'
+
+
+def test_chile_region_from_all_regions_discovery():
+    for enabled in (False, True):
+        regions = ('eu-west-1', 'sa-west-1', 'us-east-1') if enabled else ('eu-west-1', 'us-east-1')
+        identity, discovery, regional = facts(regions=regions)
+        discovery[0]['raw_regions'].append({'RegionName': 'sa-west-1',
+            'OptInStatus': 'opted-in' if enabled else 'not-opted-in'})
+        assert verdict(A, identity, discovery, regional)[0] == 'PASS'
