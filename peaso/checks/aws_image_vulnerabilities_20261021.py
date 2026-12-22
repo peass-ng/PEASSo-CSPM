@@ -3,6 +3,7 @@
 Registration and catalog/source admission are owned by the finite release epoch.
 This module never registers itself on import or reads credentials or cloud APIs.
 """
+from collections.abc import Mapping
 from copy import deepcopy
 import hashlib
 import json
@@ -249,7 +250,13 @@ def evaluate(item, index):
                  'A package flaw could remain in the image and may affect people or their data if it is used.'))
         return status, evidence
     except (KeyError, TypeError, ValueError, AttributeError):
-        return 'UNKNOWN', {'Reason': 'selected_native_image_vulnerability_evidence_unavailable',
+        review = item.get('ImageVulnerabilityReview') if isinstance(item, Mapping) else None
+        diagnostics = review.get('coverage_diagnostics') if isinstance(review, Mapping) else None
+        cause = diagnostics.get('native_cause') if isinstance(diagnostics, Mapping) else None
+        allowed = {'provider_access_denied', 'provider_throttled', 'provider_not_found',
+                   'provider_error', 'provider_timeout', 'sdk_validation_error'}
+        reason = cause if type(cause) is str and cause in allowed else 'selected_native_image_vulnerability_evidence_unavailable'
+        return 'UNKNOWN', {'reason': reason, 'Reason': reason,
             'observed': 'The selected workload image reference or scan record is missing or inconsistent.\n'
                         'The exact ECR digest or its package findings remain unclear.\n'
                         'A package flaw could remain in the image and may affect people or their data if it is used.'}

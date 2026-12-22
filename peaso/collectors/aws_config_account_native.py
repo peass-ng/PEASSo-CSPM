@@ -8,7 +8,7 @@ import re
 _COMMERCIAL = re.compile(
     r"(?:us-(?:east|west)|eu-(?:central|north|south|west)|"
     r"ap-(?:east|northeast|south|southeast)|ca-(?:central|west)|"
-    r"sa-east|me-(?:central|south)|af-south|il-central|mx-central)-[0-9]+"
+    r"sa-(?:east|west)|me-(?:central|south)|af-south|il-central|mx-central)-[0-9]+"
 )
 _CHINA = re.compile(r"cn-(?:north|northwest)-[0-9]+")
 _GOV = re.compile(r"us-gov-(?:east|west)-[0-9]+")

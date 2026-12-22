@@ -65,6 +65,12 @@ a valid `check_token` from a matching access check.
 
 ## Scans
 
+For a full scan, pass every desired category explicitly when enabling content checks.
+`categories: []` together with nonempty `content_checks` selects content-only evaluation;
+it does not implicitly include the native hardening or analysis categories. The hosted
+scan form selects all categories by default. Optional content families still need exact
+connector targets, and denied or unavailable reads do not count as assessed coverage.
+
 `POST /api/scans` body (send an `Idempotency-Key` header to make retries safe):
 
 ```json
