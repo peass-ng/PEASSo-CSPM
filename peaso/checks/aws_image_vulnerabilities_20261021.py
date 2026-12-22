@@ -253,8 +253,8 @@ def evaluate(item, index):
         review = item.get('ImageVulnerabilityReview') if isinstance(item, Mapping) else None
         diagnostics = review.get('coverage_diagnostics') if isinstance(review, Mapping) else None
         cause = diagnostics.get('native_cause') if isinstance(diagnostics, Mapping) else None
-        allowed = {'provider_access_denied', 'provider_throttled', 'provider_not_found',
-                   'provider_error', 'provider_timeout', 'sdk_validation_error'}
+        from peaso.image_findings import PROVIDER_FAILURE_REASONS
+        allowed = PROVIDER_FAILURE_REASONS
         reason = cause if type(cause) is str and cause in allowed else 'selected_native_image_vulnerability_evidence_unavailable'
         return 'UNKNOWN', {'reason': reason, 'Reason': reason,
             'observed': 'The selected workload image reference or scan record is missing or inconsistent.\n'

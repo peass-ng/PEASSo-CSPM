@@ -3,6 +3,7 @@
 No credential, network, native registry, engine or analysis imports. Callers must
 supply only observations belonging to the authenticated workspace and scan.
 """
+from collections.abc import Mapping
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -116,6 +117,17 @@ def _reason(exc, default):
 def rejected(reason):
     """Stored placeholder that keeps why an observation was withheld."""
     return {'rejected': reason if type(reason) is str and _REASON.fullmatch(reason) else 'invalid_observation'}
+
+
+PROVIDER_FAILURE_REASONS = frozenset({'provider_access_denied', 'provider_throttled',
+    'provider_not_found', 'provider_error', 'provider_timeout', 'sdk_validation_error'})
+
+
+def unavailable_native_observation(row):
+    """Preserve a bounded native failure when no image observation was produced."""
+    diagnostics = row.get('coverage_diagnostics') if isinstance(row, Mapping) else None
+    cause = diagnostics.get('native_cause') if isinstance(diagnostics, Mapping) else None
+    return rejected(cause) if type(cause) is str and cause in PROVIDER_FAILURE_REASONS else None
 
 
 def _observation(observation):

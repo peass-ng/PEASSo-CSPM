@@ -180,3 +180,13 @@ def test_rejections_are_counted_by_reason():
 def test_rejected_marker_never_echoes_untrusted_reason_text():
     report = build_report([{'rejected': 'Secret Value!'}], selected=True)
     assert report['invalid_reasons'] == {'invalid_observation': 1}
+
+
+def test_native_failure_projection_rejects_untrusted_diagnostics():
+    from peaso.image_findings import unavailable_native_observation
+    for row in (None, {}, {'coverage_diagnostics': 'private'},
+                {'coverage_diagnostics': {'native_cause': 'PRIVATE-provider-message'}},
+                {'coverage_diagnostics': {'native_cause': []}}):
+        assert unavailable_native_observation(row) is None
+    assert unavailable_native_observation({'coverage_diagnostics': {
+        'native_cause': 'provider_access_denied'}}) == {'rejected': 'provider_access_denied'}
