@@ -222,3 +222,103 @@ def test_engine_selected_fact_signal_is_private_and_check_scoped(monkeypatch):
     from peaso.collectors import aws
     with pytest.raises(ValueError, match="selection must be boolean"):
         aws.collect({"provider": "aws", "options": {"_ecr_latest_scan_requested": "yes"}}, [])
+
+
+def test_known_index_and_referrer_without_artifact_media_do_not_poison_latest():
+    from peaso.collectors.aws_ecr_image_rows import INDEX_TYPES
+    for counts, expected in (({'CRITICAL': 6, 'HIGH': 16}, 'FAIL'), ({}, 'PASS')):
+        latest = image(DIGEST_NEW, '2026-10-01T00:00:00+00:00')
+        rows = [latest, {'imageDigest': DIGEST_OLD, 'imageManifestMediaType': next(iter(INDEX_TYPES)),
+                         'imagePushedAt': '2026-10-01T00:00:01+00:00'},
+                {'imageDigest': DIGEST_OLD, 'subjectManifestDigest': DIGEST_NEW}]
+        collected = hydrate(FakeRequests(rows, [response(counts=counts)]))
+        state, evidence = evaluate_check(CHECK, collected, {})
+        assert state == expected
+        assert evidence['image_digest'] == DIGEST_NEW
+
+
+@pytest.mark.parametrize('unknown_pushed', ['2026-09-01T00:00:00+00:00', '2026-11-01T00:00:00+00:00'])
+def test_unknown_row_retains_candidate_evidence_without_claiming_latest_selection(unknown_pushed):
+    for counts in ({'HIGH': 1}, {}):
+        expected = 'UNKNOWN'
+        rows = [image(DIGEST_NEW, '2026-10-01T00:00:00+00:00'),
+                {'imageDigest': DIGEST_OLD, 'imagePushedAt': unknown_pushed}]
+        state, evidence = evaluate_check(CHECK, hydrate(FakeRequests(rows, [response(counts=counts)])), {})
+        assert state == expected
+        assert evidence['unclassified_images'] == 1
+        assert evidence['coverage_complete'] is False
+        assert evidence['selection_complete'] is False
+        assert evidence['severity_counts'] == counts
+
+
+def test_provider_package_evidence_survives_without_manifest_reads_and_pagination():
+    page1 = response(counts={'HIGH': 2}, token='next')
+    page1['imageScanFindings']['findings'] = [{
+        'name': 'CVE-2099-1000', 'severity': 'HIGH', 'description': 'omit', 'uri': 'omit',
+        'attributes': [{'key': 'package_name', 'value': 'sample-lib'},
+                       {'key': 'package_version', 'value': '1.0'},
+                       {'key': 'CVSS3_SCORE', 'value': '9.8'},
+                       {'key': 'CVSS4_VECTOR', 'value': 'CVSS:4.0/AV:N'},
+                       {'key': 'opaque_payload', 'value': 'never retain'}]}]
+    page2 = response(counts={'HIGH': 2})
+    page2['imageScanFindings']['enhancedFindings'] = [{
+        'severity': 'HIGH', 'status': 'ACTIVE', 'description': 'omit',
+        'packageVulnerabilityDetails': {'vulnerabilityId': 'CVE-2099-2000',
+            'vulnerablePackages': [{'name': 'other-lib', 'version': '2.0', 'fixedInVersion': '2.1',
+                                    'filePath': '/omit'}]}}]
+    requests = FakeRequests([image(DIGEST_NEW, '2026-10-01T00:00:00+00:00')], [page1, page2])
+    collected = hydrate(requests)  # FakeRequests rejects any BatchGetImage/blob operation.
+    state, evidence = evaluate_check(CHECK, collected, {})
+    assert state == 'FAIL'
+    assert [v['vulnerability_id'] for v in evidence['vulnerabilities']] == ['CVE-2099-1000', 'CVE-2099-2000']
+    assert evidence['vulnerabilities'][0]['package'] == 'sample-lib'
+    assert evidence['vulnerabilities'][0]['installed_version'] == '1.0'
+    assert evidence['vulnerabilities'][0]['cvss'] == {
+        'CVSS3_SCORE': '9.8', 'CVSS4_VECTOR': 'CVSS:4.0/AV:N'}
+    assert evidence['vulnerabilities'][1]['fixed_versions'] == ['2.1']
+    # The AI image-summary reader uses this same normalized package tuple. Give
+    # it no aggregate counts, so the two distinct packages must survive parsing.
+    from peaso.ai.special_report_details import image_details
+    rows = image_details([{'id': 'native-ecr', 'scope': '111111111111/us-east-1',
+        'resource_id': 'app', 'evidence': {key: value for key, value in evidence.items() if key != 'severity_counts'}}])
+    assert rows[0]['counts']['high'] == 2
+    assert rows[0]['digest'] == DIGEST_NEW
+    assert 'omit' not in str(evidence) and 'never retain' not in str(evidence)
+
+
+def test_partial_provider_scan_keeps_positive_evidence_but_clean_is_unknown():
+    for counts, expected in (({'HIGH': 1}, 'FAIL'), ({}, 'UNKNOWN')):
+        requests = FakeRequests([image(DIGEST_NEW, '2026-10-01T00:00:00+00:00')],
+                                [response(counts=counts, token='next')])
+        requests.max_pages = 1
+        state, evidence = evaluate_check(CHECK, hydrate(requests), {})
+        assert state == expected
+        if expected == 'FAIL':
+            assert evidence['coverage_complete'] is False
+
+
+def test_denial_after_first_page_preserves_digest_bound_positive():
+    from peaso.collectors.aws import ReadFailure
+    requests = FakeRequests([image(DIGEST_NEW, '2026-10-01T00:00:00+00:00')],
+                            [response(counts={'CRITICAL': 1}, token='next'),
+                             ReadFailure('denied', 'AccessDeniedException')])
+    state, evidence = evaluate_check(CHECK, hydrate(requests), {})
+    assert state == 'FAIL'
+    assert evidence['severity_counts'] == {'CRITICAL': 1}
+    assert evidence['coverage_complete'] is False
+
+
+def test_later_page_for_another_digest_cannot_supply_positive_or_pass():
+    requests = FakeRequests([image(DIGEST_NEW, '2026-10-01T00:00:00+00:00')],
+                            [response(token='next'), response(DIGEST_OLD, counts={'CRITICAL': 1})])
+    assert evaluate_check(CHECK, hydrate(requests), {})[0] == 'UNKNOWN'
+
+
+@pytest.mark.parametrize('bad', [{'artifactMediaType': {}}, {'imageManifestMediaType': []}, {'imageTags': {}}])
+def test_malformed_media_fields_are_unknown_in_both_collector_and_predicate(bad):
+    from peaso.collectors.aws_ecr_image_rows import basic_scan_kind
+    row = image(DIGEST_NEW, '2026-10-01T00:00:00+00:00', **bad)
+    assert basic_scan_kind(row) == 'unknown'
+    requests = FakeRequests([row], [])
+    assert evaluate_check(CHECK, hydrate(requests), {})[0] == 'UNKNOWN'
+    assert [operation for operation, _ in requests.calls] == ['describe_images']

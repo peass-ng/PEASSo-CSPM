@@ -98,3 +98,28 @@ images receives up to four bounded image batch time windows; the hosted scan dea
 still applies. Configuration and S3 read-call budgets scale to the larger
 selection, while their existing content-byte and expansion ceilings remain fixed.
 Incomplete reads or exhausted budgets remain explicit coverage gaps.
+
+### AWS-native ECR scan evidence
+
+The posture check `aws.c2b.ecr.latest_image_no_medium_plus_findings` reads
+`ecr:DescribeImageScanFindings` for the latest scannable image digest in each
+scan-on-push repository. It retains provider-reported vulnerability identifiers,
+severity and allowlisted package/version details in the finding evidence, including
+available fixed versions from enhanced findings. It uses no image bytes,
+`BatchGetImage`, registry authentication or service scan-start operations. Raw
+provider descriptions, URLs, file paths and opaque attributes are excluded; retained
+text fields are limited to 512 characters.
+
+OCI indexes and attached signatures/attestations are not Basic scan targets; their
+missing `artifactMediaType` does not hide a scanned child image. An unclassified
+inventory row makes latest-image selection UNKNOWN while retaining candidate
+severity counts and package evidence with `selection_complete=false`. Incomplete
+scan pagination blocks a clean PASS, while positive counts for the selected digest
+remain FAIL with `coverage_complete=false`.
+The provider scan completion time is retained: this is an existing AWS scan result,
+not a fresh offline Trivy scan or proof the image is deployed.
+
+This benchmark intentionally selects the latest scannable image only. Older-image
+coverage is a separate assessment; a clean latest image is not evidence that every
+stored image is clean. The optional selected Images/Trivy path retains its own
+byte-access requirements and coverage status independently of this posture evidence.

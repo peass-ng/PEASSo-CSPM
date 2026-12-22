@@ -594,10 +594,6 @@ def registry_automated(item, index):
                   automated_all_repository_rule=all_repos)
 
 
-_SCANNABLE = {"application/vnd.docker.container.image.v1+json", "application/vnd.docker.image.rootfs.diff.tar", "application/vnd.docker.image.rootfs.diff.tar.gzip",
-              "application/vnd.oci.image.config.v1+json", "application/vnd.oci.image.layer.v1.tar", "application/vnd.oci.image.layer.v1.tar+gzip"}
-
-
 def _image(pushed, status="COMPLETE", counts=None, media="application/vnd.docker.container.image.v1+json", tags=("v1",)):
     row = {"imageDigest": "sha256:" + pushed[:10], "imageTags": list(tags), "imagePushedAt": pushed, "artifactMediaType": media}
     if status is not None:
@@ -611,14 +607,11 @@ def _scanned(*images, push=True):
 
 
 def _scannable(image):
-    media = optional(image, "artifactMediaType", None, str)
-    tags = optional(image, "imageTags", [], list)
-    if media is None:
-        raise Unavailable("image artifact media type not collected")
-    from peaso.collectors.aws_ecr_image_rows import is_referrer
-    if is_referrer(image):
-        return False
-    return media in _SCANNABLE
+    from peaso.collectors.aws_ecr_image_rows import basic_scan_kind
+    kind = basic_scan_kind(image)
+    if kind == 'unknown':
+        raise Unavailable('image artifact media type not collected')
+    return kind == 'image'
 
 
 @install("aws.c2b.ecr.latest_image_no_medium_plus_findings", "ecr_repository", "ECR repository latest scannable image is scanned without MEDIUM or higher findings",
@@ -632,16 +625,25 @@ def _scannable(image):
 def latest_image(item, index):
     if get(item, "imageScanningConfiguration.scanOnPush", bool) is not True:
         return "NOT_APPLICABLE", {"scan_on_push": False}
-    images = [image for image in detail_list(item, "Images") if _scannable(image)]
+    from peaso.collectors.aws_ecr_image_rows import basic_scan_kind
+    rows = detail_list(item, "Images")
+    classified = [(image, basic_scan_kind(image)) for image in rows]
+    unclassified = sum(kind == 'unknown' for _, kind in classified)
+    images = [image for image, kind in classified if kind == 'image']
     if not images:
+        if unclassified:
+            raise Unavailable('image artifact media type not collected')
         return "NOT_APPLICABLE", {"scannable_images": 0}
     latest = sorted(images, key=lambda image: parse_time(get(image, "imagePushedAt", str)))[-1]
     scan = latest.get("ScanFindings")
+    scan_incomplete = False
     if scan is not None:
-        if not isinstance(scan, dict) or scan.get("collection_status") != "collected" or scan.get("imageDigest") != latest.get("imageDigest"):
+        if not isinstance(scan, dict) or scan.get("collection_status") not in ('collected', 'partial', 'denied', 'unknown') or scan.get("imageDigest") != latest.get("imageDigest"):
             raise Unavailable("latest image scan detail incomplete or target mismatch")
         if not isinstance(scan.get("pages"), int) or isinstance(scan["pages"], bool) or scan["pages"] < 1:
             raise Unavailable("latest image scan pagination incomplete")
+        scan_incomplete = scan.get('collection_status') != 'collected'
+        scan = {**scan, 'collection_status': 'collected'}
         source = "ecr:DescribeImageScanFindings"
     else:
         scan = latest
@@ -651,6 +653,10 @@ def latest_image(item, index):
         raise Unavailable("latest image scan status not collected")
     state = get(status, "status", str)
     if state == "FAILED":
+        if unclassified:
+            return unknown('latest image selection incomplete; candidate scan failed',
+                image_digest=latest.get('imageDigest'), scan_status=state, source_api=source,
+                selection_complete=False, coverage_complete=False, unclassified_images=unclassified)
         return result(True, image_digest=latest.get("imageDigest"), scan_status=state, source_api=source)
     if state != "COMPLETE":
         raise Unavailable("latest image scan not complete: " + state)
@@ -666,8 +672,16 @@ def latest_image(item, index):
         elif isinstance(completed_at, bool) or not isinstance(completed_at, (int, float)) or not math.isfinite(completed_at) or completed_at <= 0:
             raise Unavailable("scan completion time not observed")
     severe = {key: counts.get(key, 0) for key in ("CRITICAL", "HIGH", "MEDIUM")}
-    return result(any(severe.values()), image_digest=latest.get("imageDigest"), scan_status=state, severity_counts=counts,
-        scan_completed_at=completed_at, source_api=source)
+    incomplete = unclassified > 0 or scan_incomplete
+    evidence = dict(image_digest=latest.get("imageDigest"), scan_status=state, severity_counts=counts,
+        scan_completed_at=completed_at, source_api=source, vulnerabilities=scan.get('vulnerabilities', []),
+        coverage_complete=not incomplete, selection_complete=not unclassified, unclassified_images=unclassified)
+    if unclassified:
+        return unknown('latest image selection incomplete; candidate scan evidence retained', **evidence)
+    if scan_incomplete and not any(severe.values()):
+        return unknown('image scan pagination incomplete', **evidence)
+    return result(any(severe.values()), **evidence)
+
 
 
 # =========================================================================== EventBridge

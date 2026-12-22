@@ -46,3 +46,35 @@ def is_container_image(row):
     if manifest is None or manifest in SINGLE_MANIFEST_TYPES:
         return artifact is None or artifact in CONTAINER_CONFIG_TYPES
     return False
+
+
+BASIC_SCAN_MEDIA = CONTAINER_CONFIG_TYPES | frozenset((
+    'application/vnd.docker.image.rootfs.diff.tar',
+    'application/vnd.docker.image.rootfs.diff.tar.gzip',
+    'application/vnd.oci.image.layer.v1.tar',
+    'application/vnd.oci.image.layer.v1.tar+gzip',
+))
+
+def basic_scan_kind(row):
+    """Classify native Basic scan targets without downloading manifests.
+
+    Indexes are containers for child manifests, not Basic scan targets. Missing
+    both media fields remains unknown; attached artifacts never poison image scans.
+    """
+    if not isinstance(row, dict):
+        return 'unknown'
+    if is_referrer(row):
+        return 'artifact'
+    if 'imageTags' in row and not isinstance(row['imageTags'], list):
+        return 'unknown'
+    manifest, artifact = row.get('imageManifestMediaType'), row.get('artifactMediaType')
+    if ((manifest is not None and not isinstance(manifest, str))
+            or (artifact is not None and not isinstance(artifact, str))):
+        return 'unknown'
+    if manifest in INDEX_TYPES:
+        return 'index'
+    if artifact in BASIC_SCAN_MEDIA:
+        return 'image'
+    if artifact is None:
+        return 'image' if manifest in SINGLE_MANIFEST_TYPES else 'unknown'
+    return 'artifact' if isinstance(artifact, str) else 'unknown'
