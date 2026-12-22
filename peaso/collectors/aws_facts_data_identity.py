@@ -1131,18 +1131,9 @@ def _cloudformation_stack(requests, session, region, item):
     return kept
 
 
-_ECR_SCANNABLE_MEDIA = {
-    "application/vnd.docker.container.image.v1+json", "application/vnd.docker.image.rootfs.diff.tar",
-    "application/vnd.docker.image.rootfs.diff.tar.gzip", "application/vnd.oci.image.config.v1+json",
-    "application/vnd.oci.image.layer.v1.tar", "application/vnd.oci.image.layer.v1.tar+gzip",
-}
-
-
 def _ecr_scannable(row):
-    from .aws_ecr_image_rows import is_referrer
-    tags = row.get("imageTags", [])
-    return (isinstance(row.get("artifactMediaType"), str) and row["artifactMediaType"] in _ECR_SCANNABLE_MEDIA
-        and isinstance(tags, list) and not is_referrer(row))
+    from .aws_ecr_image_rows import basic_scan_kind
+    return basic_scan_kind(row) == 'image'
 
 
 def _ecr_pushed_at(row):
@@ -1158,9 +1149,37 @@ def _ecr_pushed_at(row):
     return stamp.astimezone(timezone.utc)
 
 
+def _ecr_package_findings(findings):
+    """Explicit projection: exclude raw descriptions, URLs, paths and opaque attributes."""
+    def text(value):
+        return value[:512] if isinstance(value, str) else None
+    def objects(value):
+        return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+    output = []
+    for row in objects(findings.get('findings')):
+        attributes = {a['key']: text(a.get('value')) for a in objects(row.get('attributes'))
+                      if a.get('key') in ('package_name', 'package_version', 'CVSS2_SCORE', 'CVSS2_VECTOR',
+                                         'CVSS3_SCORE', 'CVSS3_VECTOR', 'CVSS4_SCORE', 'CVSS4_VECTOR')}
+        output.append({'vulnerability_id': text(row.get('name')), 'severity': text(row.get('severity')),
+            'package': attributes.get('package_name'), 'installed_version': attributes.get('package_version'),
+            'cvss': {key: value for key, value in attributes.items() if key.startswith('CVSS')}})
+    for row in objects(findings.get('enhancedFindings')):
+        detail = row.get('packageVulnerabilityDetails', {})
+        if not isinstance(detail, dict):
+            continue
+        for package in objects(detail.get('vulnerablePackages')) or [{}]:
+            fixed = text(package.get('fixedInVersion'))
+            output.append({'vulnerability_id': text(detail.get('vulnerabilityId')),
+                'severity': text(row.get('severity')), 'status': text(row.get('status')),
+                'package': text(package.get('name')), 'installed_version': text(package.get('version')),
+                'fixed_versions': [fixed] if fixed else [],
+                'package_manager': text(package.get('packageManager')), 'architecture': text(package.get('arch'))})
+    return output
+
+
 def _ecr_latest_scan(requests, session, region, arguments, digest):
-    """Read only the latest digest; retain aggregate facts, never finding bodies."""
-    fact = {"source_api": "ecr:DescribeImageScanFindings", "imageDigest": digest}
+    """Read digest-bound provider scan metadata, retaining allowlisted package evidence."""
+    fact = {"source_api": "ecr:DescribeImageScanFindings", "imageDigest": digest, "vulnerabilities": []}
     token, seen = None, set()
     page = 0
     while True:
@@ -1189,10 +1208,13 @@ def _ecr_latest_scan(requests, session, region, arguments, digest):
             "imageScanStatus": _pick(status, ["status"]) if isinstance(status, dict) else status,
             "imageScanFindingsSummary": _pick(findings, ["findingSeverityCounts", "imageScanCompletedAt", "vulnerabilitySourceUpdatedAt"]) if isinstance(findings, dict) else findings,
         }
+        if isinstance(findings, dict):
+            fact['vulnerabilities'].extend(_ecr_package_findings(findings))
         if page == 0:
             fact.update(page_fact)
         elif page_fact != {key: fact[key] for key in page_fact}:
             return {**fact, "collection_status": "malformed", "error": {"code": "scan_summary_changed_during_pagination"}}
+        fact['pages'] = page + 1
         token = response.get("nextToken")
         if token is None or token == "":
             return {**fact, "collection_status": "collected", "pages": page + 1}
