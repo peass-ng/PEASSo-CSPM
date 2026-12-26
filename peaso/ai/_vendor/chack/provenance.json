@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/carlospolop/chack-agent",
-  "commit": "e205585df00c3763ddddba33f414e8aa533ec71e",
+  "commit": "9f76c3012b97f6b744c51158ae8de141163adafa",
   "files": {
     "thinking_effort.py": {
       "upstream_path": "chack_agent/thinking_effort.py",
@@ -9,8 +9,8 @@
     },
     "config/thinking_effort.yaml": {
       "upstream_path": "chack_agent/config/thinking_effort.yaml",
-      "sha256": "f09d211a0fcf5b9aa17dc8783142a5a057bff73267e232e5b44982844096f02d",
-      "bytes": 8238
+      "sha256": "e0f2ddbc8bd759556302ad5f0522528c5975e6c08754835f73d5a4e1fb62e064",
+      "bytes": 8317
     },
     "model_aliases.py": {
       "upstream_path": "chack_agent/model_aliases.py",
@@ -23,7 +23,7 @@
     "upstream_declaration": "pyproject.toml: license = { text = \"MIT\" }; installed METADATA: License: MIT",
     "upstream_standalone_license_present": false,
     "local_notice": "LICENSE",
-    "notice_sha256": "d981a1b9da875b6390609623f2ceb5aa644a9ec79eb6dfda6255cb1a1139352f"
+    "notice_sha256": "7c1fb28c5696eb81ab507c4c14d5b607b31af79b64535cd1aa254ca28122d020"
   },
   "policy": "Helpers/data are byte-for-byte upstream. YAML resolves relative to thinking_effort.__file__. SDK-free alias resolver preserves shipped default YAML aliases and optional central alias service. Both PyYAML and requests already ship in package_api. The worker installs chack-agent from master; re-sync with scripts/sync_chack_vendor.py, never pin."
 }
